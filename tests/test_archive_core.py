@@ -406,3 +406,27 @@ def test_timecompare_resolved_english():
             "== A ==\nq --A 10:00, 30 September 2026 (UTC)\n{{Section resolved|1=--A 10:00, 2 November 2026 (UTC)}}\n")
     doc = prepared(text, bot=makeBot("meta"), title="Talk:Foo")
     assert list(doc.archiveJobCounterByTarget) == ["Talk:Foo/Archive/2026-11"]
+
+
+# ---------------------------------------------------------------- review 2026-11-24: C14, C16
+
+@pytest.mark.parametrize("resolved, isResolved", [
+    ("{{Erledigt|}}", False),                                  # no signature in the template (C14)
+    ("{{Erledigt|1=Grund}}", False),
+    ("{{Erledigt|1=--A 12:00, 5. Nov. 2026 (CET)}}", True),
+    ("{{Erledigt|1=--{{Benutzer|A}} 12:00, 5. Nov. 2026 (CET)}}", True),   # nested template
+    ("{{Erledigt|1=--[[Benutzer:A|A]] ([[BD:A|D]]) 12:00, 5. Nov. 2026 (CET)}}", True),
+])
+def test_resolved_template_needs_its_own_signature(resolved, isResolved):
+    text = OPTIONS + "== A ==\nq --A 10:00, 1. Nov. 2026 (CET)\n" + resolved + \
+        "\n:später --B 10:00, 10. Nov. 2026 (CET)\n"
+    doc = prepared(text)
+    disc = doc.listDiscussions[0]
+    assert (disc.getAgeByResolvedTemplate() > 0) == isResolved
+    assert doc.hasWorkToDo() == isResolved
+
+
+def test_find_options_value_with_equals_sign():
+    doc = makeDoc("{{Autoarchiv-Erledigt|Alter=3|Ziel=((Lemma))/Archiv a=b}}")
+    doc.findOptions()
+    assert doc.archivingTargetPattern == "((Lemma))/Archiv a=b"

@@ -195,7 +195,11 @@ class Discussion:
 
     def _examineAllResolvedTemplate(self, bot, clearedContent: str, now: datetime):
         # Now examine if discussion has a "cleared" flag and
-        sectResolvedPattern = r"\{\{\s{0,50}" + TEMPLATE_PREFIX + bot.localBot.sectResolvedRegEx + r"\s{0,50}\|.*?" + bot.localBot.timeStampRegEx + r".*?\}\}"
+        # the signature must be inside the template: no "}}" in between (one level of nested templates
+        # like {{ping|X}} is fine), so "{{Erledigt|}}" does not take the time of a later contribution
+        inside = r"(?:[^{}]|\{\{[^{}]*\}\})*?"
+        sectResolvedPattern = r"\{\{\s{0,50}" + TEMPLATE_PREFIX + bot.localBot.sectResolvedRegEx + r"\s{0,50}\|" \
+            + inside + bot.localBot.timeStampRegEx + inside + r"\}\}"
         agesList, timestampList = self._extractTimeStampsAndAges(bot, sectResolvedPattern, clearedContent, now)
         if agesList != []:
             self.ageByResolvedTemplate = min(agesList)
@@ -246,8 +250,13 @@ class Discussion:
         bot = wikiDoc.bot
         if wikiDoc.archivingUseTimeComparatorCleared and self.timestampClearedFlag is not None:
             timestampToUse = localtime(self.timestampClearedFlag)
-        else:
+        elif self.firstContribution is not None:
             timestampToUse = localtime(self.firstContribution)
+        else:
+            # no signature at all: the time of the run in the wiki's time zone (was the clock of the
+            # machine via localtime(None), so tests with a recorded run time broke on a new month)
+            now = wikiDoc.now or datetime.now()
+            timestampToUse = localtime(mktime((now + bot.localBot.getUtcDiff(now)).timetuple()))
 
         # The year of the calendar week and year of the original date are not the same.
         isCalendarWeekException = strftime("%Y", timestampToUse) != strftime("%G", timestampToUse)
@@ -879,7 +888,7 @@ class WikiDocument:
             allOptions = match.group('options')
             optionsDict = {}
             for x in allOptions.split("|"):
-                y = x.split("=")
+                y = x.split("=", 1)   # a value may contain "=" (e.g. a target title)
                 if len(y) == 2:
                     optionsDict[y[0].strip().upper()] = y[1].strip()
 

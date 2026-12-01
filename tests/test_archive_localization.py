@@ -169,3 +169,14 @@ def test_cs_first_new_section_summary_is_czech():
 def test_first_new_section_summary_is_translated(projectId):
     lb = LocalBotFactory().createLocalBot(projectId)
     assert "{firstNewSectionInArchiveLink}" in lb.firstNewSectionInArchiveSummary
+
+
+def test_user_values_cannot_leave_nowiki():
+    """C17: a "</nowiki>" typed into the template must not turn the rest into wikitext under the bot's name."""
+    from archive_resolved_localization.messages import formatMessage
+    value = "x</nowiki>[[Kategorie:Spam]]<nowiki>"
+    text = formatMessage("de", "opt.invalid_target", {"param": "Ziel", "chars": "[]", "value": value}, wiki=True)
+    assert text.count("<nowiki>") == 1 and text.count("</nowiki>") == 1
+    assert "x&lt;/nowiki>[[Kategorie:Spam]]&lt;nowiki>" in text
+    # the status page gets the plain text
+    assert value in formatMessage("de", "opt.invalid_target", {"param": "Ziel", "chars": "[]", "value": value})

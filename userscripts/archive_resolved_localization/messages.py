@@ -32,7 +32,9 @@ def formatMessage(language: str, key: str, args: dict = None, wiki: bool = False
     """The message *key* in *language* (fallback English); wiki=True: user wikitext in <nowiki>."""
     args = dict(args or {})
     if wiki:
-        args = {k: f'<nowiki>{v}</nowiki>' if k in RAW_ARGS and v else v for k, v in args.items()}
+        # "<" as entity: a "</nowiki>" in the value must not end the protection
+        args = {k: f"<nowiki>{str(v).replace('<', '&lt;')}</nowiki>" if k in RAW_ARGS and v else v
+                for k, v in args.items()}
     text = MESSAGES.get(language, {}).get(key) or MESSAGES[DEFAULT_LANGUAGE].get(key)
     if text is None:
         return f'{key} {args}' if args else key
