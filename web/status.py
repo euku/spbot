@@ -481,6 +481,14 @@ def section_reason(page, section):
 # --- bot account on the wikis (replicas) -----------------------------------------
 
 _replica_cache = {'time': 0, 'data': None}
+# Only one thread per worker queries the replicas; the others wait for it (no data yet)
+# or keep showing the old data meanwhile.
+_replica_refresh = threading.Lock()
+
+
+def _log_replica_error(wiki, e):
+    """The full error goes to the webservice log only: it can contain the DB user name."""
+    print(f'replica query for {wiki.dbname} failed: {type(e).__name__}: {e}', file=sys.stderr, flush=True)
 
 
 def _query_wiki(wiki, days=30):
@@ -491,13 +499,14 @@ def _query_wiki(wiki, days=30):
                                read_default_file=config.replica_cnf, charset='utf8mb4',
                                connect_timeout=5, read_timeout=15)
     except Exception as e:
-        return dict(result, error=f'{type(e).__name__}: {e}')
+        _log_replica_error(wiki, e)
+        return dict(result, error='connect')
     try:
         with conn.cursor() as cur:
             cur.execute('SELECT user_id, user_editcount FROM user WHERE user_name = %s', (config.bot_user,))
             row = cur.fetchone()
             if row is None:
-                return dict(result, error='no account')
+                return dict(result, error='no_account')
             user_id, result['editcount'] = row
             cur.execute('SELECT ug_group FROM user_groups WHERE ug_user = %s', (user_id,))
             result['groups'] = sorted(g.decode() if isinstance(g, bytes) else g for (g,) in cur.fetchall())
@@ -523,33 +532,52 @@ def _query_wiki(wiki, days=30):
                             (actor, since))
                 result['per_day'] = {(d.decode() if isinstance(d, bytes) else d): n for d, n in cur.fetchall()}
     except Exception as e:
-        result['error'] = f'{type(e).__name__}: {e}'
+        _log_replica_error(wiki, e)
+        result['error'] = 'query'
     finally:
         conn.close()
     return result
 
 
 def bot_accounts(days=30):
-    """Bot account on every wiki, cached for config.replica_cache_seconds."""
+    """Bot account on every wiki, cached for config.replica_cache_seconds.
+
+    Error codes in the rows: 'connect', 'no_account', 'query' (details in the log).
+    """
     if not config.replica_host:
         return None
-    with _cache_lock:
-        if _replica_cache['data'] is not None and time.time() - _replica_cache['time'] < config.replica_cache_seconds:
-            return _replica_cache['data']
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        rows = list(pool.map(_query_wiki, WIKIS))
-    day_keys = [(now() - datetime.timedelta(days=i)).strftime('%Y%m%d') for i in range(days - 1, -1, -1)]
-    for row in rows:
-        per_day = row.get('per_day') or {}
-        row['days'] = [per_day.get(d, 0) for d in day_keys]
-        row['edits_7'] = sum(row['days'][-7:])
-        row['edits_30'] = sum(row['days'])
-        row['max_day'] = max(row['days'] or [0])
-        row['bot_flag'] = 'bot' in (row.get('groups') or [])
-    data = {'rows': rows, 'time': now(), 'day_keys': day_keys}
-    with _cache_lock:
-        _replica_cache.update(time=time.time(), data=data)
-    return data
+
+    def cached():
+        with _cache_lock:
+            if _replica_cache['data'] is not None and time.time() - _replica_cache['time'] < config.replica_cache_seconds:
+                return _replica_cache['data']
+        return None
+
+    data = cached()
+    if data is not None:
+        return data
+    if not _replica_refresh.acquire(blocking=_replica_cache['data'] is None):
+        return _replica_cache['data']  # another request is refreshing: old data meanwhile
+    try:
+        data = cached()  # refreshed while this request waited
+        if data is not None:
+            return data
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            rows = list(pool.map(_query_wiki, WIKIS))
+        day_keys = [(now() - datetime.timedelta(days=i)).strftime('%Y%m%d') for i in range(days - 1, -1, -1)]
+        for row in rows:
+            per_day = row.get('per_day') or {}
+            row['days'] = [per_day.get(d, 0) for d in day_keys]
+            row['edits_7'] = sum(row['days'][-7:])
+            row['edits_30'] = sum(row['days'])
+            row['max_day'] = max(row['days'] or [0])
+            row['bot_flag'] = 'bot' in (row.get('groups') or [])
+        data = {'rows': rows, 'time': now(), 'day_keys': day_keys}
+        with _cache_lock:
+            _replica_cache.update(time=time.time(), data=data)
+        return data
+    finally:
+        _replica_refresh.release()
 
 
 # --- software ----------------------------------------------------------------------

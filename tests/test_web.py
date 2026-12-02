@@ -355,3 +355,47 @@ def test_robots_txt(client):
     assert response.status_code == 200
     assert response.mimetype == 'text/plain'
     assert 'Disallow: /logs/' in response.get_data(as_text=True)
+
+
+@pytest.fixture
+def replicas(home, monkeypatch):
+    """Replica queries switched on, with a fake connection that fails."""
+    import types
+    monkeypatch.setattr(config, 'replica_host', '{dbname}.example')
+    monkeypatch.setattr(status, '_replica_cache', {'time': 0, 'data': None})
+    secret = "Access denied for user 's12345'@'10.0.0.1'"
+
+    def connect(**kwargs):
+        raise RuntimeError(secret)
+    monkeypatch.setitem(sys.modules, 'pymysql', types.SimpleNamespace(connect=connect))
+    return secret
+
+
+def test_replica_errors_are_not_shown(replicas, client, capsys):
+    html = client.get('/?uselang=en').get_data(as_text=True)
+    assert replicas not in html and 's12345' not in html
+    assert 'Database not reachable.' in html
+    assert replicas in capsys.readouterr().err  # details only in the log
+
+
+def test_one_replica_refresh_at_a_time(replicas, monkeypatch):
+    import threading
+    calls, started, go = [], threading.Event(), threading.Event()
+
+    def query(wiki, days=30):
+        calls.append(wiki)
+        started.set()
+        go.wait(5)
+        return {'wiki': wiki, 'error': 'connect'}
+    monkeypatch.setattr(status, '_query_wiki', query)
+    monkeypatch.setattr(status, 'WIKIS', ['w1'])
+    old = {'rows': [], 'time': None, 'day_keys': []}
+    status._replica_cache.update(time=0, data=old)  # expired
+    t = threading.Thread(target=status.bot_accounts)
+    t.start()
+    assert started.wait(5)
+    assert status.bot_accounts() is old  # second request: old data, no second query
+    go.set()
+    t.join(5)
+    assert calls == ['w1']
+    assert status.bot_accounts()['rows'][0]['error'] == 'connect'  # fresh data now cached

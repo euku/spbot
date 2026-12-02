@@ -71,7 +71,7 @@
     <tr{% if a.error or a.blocks or 'bot' not in (a.groups or []) %} class="bad"{% endif %}>
       <td><a href="https://{{ a.wiki.domain }}/wiki/Special:Contributions/SpBot">{{ a.wiki.dbname }}</a></td>
 {%- if a.error %}
-      <td colspan="6" class="error">{{ a.error }}</td>
+      <td colspan="6" class="error">{{ _('index.account_error.' ~ a.error) }}</td>
 {%- else %}
       <td class="center">{{ '✓' if 'bot' in a.groups else _('index.no_bot_flag') }}</td>
       <td class="center">{% if a.blocks %}<span class="error">{% for b in a.blocks %}{{ _('index.blocked_until', expiry=b.expiry) }}{% if not b.sitewide %} ({{ _('index.partial') }}){% endif %} {% endfor %}</span>{% else %}–{% endif %}</td>
