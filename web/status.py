@@ -37,6 +37,7 @@ def parse_time(value):
 
 # --- jobs ---------------------------------------------------------------------
 
+# Twin in pb (github.com/tool-labs/pb, web/admin.py): fix bugs in both.
 def read_jobs(path=None):
     """The jobs of toolforge-jobs.yaml (a simple parser, no PyYAML); commented-out jobs are left out."""
     jobs = []
@@ -141,6 +142,7 @@ def _open_binary(path):
     return gzip.open(path, 'rb') if path.endswith('.gz') else open(path, 'rb')
 
 
+# Twin in pb (github.com/tool-labs/pb, web/admin.py): fix bugs in both.
 def log_info(name):
     path = find_log(os.path.basename(name or ''))
     if path is None:

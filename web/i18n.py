@@ -15,6 +15,9 @@ unless they are already ``Markup``. A key missing in a language falls back to En
 The bot's messages about a page (template errors, skipped pages, errors) come from
 the bot's own ``userscripts/archive_resolved_localization/messages.json`` (one file for
 the bot and this page) and are available here as ``msg.<key>``.
+
+The language choice and local_url() are shared with pb (github.com/tool-labs/pb, web/i18n.py);
+the two copies differ on purpose (languages, URL parameters), fix bugs in both.
 """
 import json
 import os.path
@@ -112,6 +115,7 @@ def has_key(key):
 LOCAL_URL_RE = re.compile(r'/(?!/)[^\x00-\x1f\x7f\\]*')
 
 
+# Twin in pb (github.com/tool-labs/pb, web/i18n.py): fix bugs in both.
 def local_url(url):
     """
     *url* if it is a path on this site, otherwise ``/`` (no open redirects). Control characters are

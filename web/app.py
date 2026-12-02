@@ -21,6 +21,7 @@ app = flask.Flask(__name__)
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 86400
 
 
+# Twin in pb (github.com/tool-labs/pb, web/app.py): fix bugs in both.
 @app.after_request
 def compress_response(response):
     """Gzips text responses (the archive pages compress about 10 times smaller)."""
