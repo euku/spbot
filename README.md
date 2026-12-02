@@ -41,7 +41,7 @@ pyvenv/bin/python -m unittest discover -s bot/userscripts -p 'test_pers_bek*'
 
 `web/` is a Flask app (webservice `python3.13`), in the style of pb.toolforge.org. It only reads:
 
-- `jobs/toolforge-jobs.yaml` and the job logs (`logs/`, `logs/YYYY-MM-DD/`) for the services overview,
+- `jobs/toolforge-jobs.yaml` and the job logs (`logs/`, `logs/YYYY-MM-DD/`, kept 14 days by `jobs/daily-log-cleanup.sh`) for the services overview,
 - the run summaries of the archive bot: `logs/archive-resolved-<project>.jsonl`, one JSON line
   per page with the options, the sections and the decision (written by
   `userscripts/archive_resolved/summary.py` in every full run, not for `-page` runs; `-nosummary`
