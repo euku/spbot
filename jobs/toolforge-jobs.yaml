@@ -170,7 +170,7 @@
   filelog-stderr: logs/mp-helper.err
 
 ##############################################################################
-# every Thuesday: bot stats
+# every Wednesday: bot stats
 - name: bot-stats-dewikip
   command: pyvenv/bin/python bot/userscripts/bot-stats.py -always
   image: python3.13
@@ -196,14 +196,3 @@
   emails: onfailure
   filelog-stdout: logs/archive-resolved-sych-bot-overview.out
   filelog-stderr: logs/archive-resolved-sych-bot-overview.err
-
-##############################################################################
-## Validate if the last run of the archive bot was successful
-# - name: check-archive-bot-job-run
-#   command: sh ~/bot/jobs/check-archive-bot-job-run.sh
-#   image: bullseye
-#   no-filelog: false
-#   schedule: "5  5   *   *   *"
-#   emails: onfailure
-#   filelog-stdout: logs/check-archive-bot-job-run.out
-#   filelog-stderr: logs/check-archive-bot-job-run.err
